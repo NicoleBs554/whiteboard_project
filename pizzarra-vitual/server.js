@@ -5,6 +5,9 @@ import { Server } from "socket.io";
 import { ExpressPeerServer } from "peer";
 import { registrarPizarra } from "./src/sockets/pizarraSocket.js";
 import { registrarWebRTC } from "./src/sockets/webrtcSocket.js";
+import { instrument } from "@socket.io/admin-ui";
+
+
 
 function cargarIceServers() {
   const configuracion = process.env.RTC_ICE_SERVERS;
@@ -31,7 +34,12 @@ const iceServers = cargarIceServers();
 const app = express();
 const server = http.createServer(app);
 
-const io = new Server(server);
+const io = new Server(server, {
+  cors: {
+    origin: ["https://admin.socket.io"],
+    credentials: true
+  }
+});
 const ioUpgradeListeners = server.listeners("upgrade").slice();
 server.removeAllListeners("upgrade");
 
@@ -74,3 +82,8 @@ export function iniciarServidor(port = Number(process.env.PORT) || 3000) {
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   iniciarServidor();
 }
+
+instrument(io, {
+  auth: false,
+  mode: "development"
+});
