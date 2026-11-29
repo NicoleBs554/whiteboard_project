@@ -1,4 +1,5 @@
 node_modules/
+pizzarra-vitual/public/assets/
 .env
 .env.*
 npm-debug.log*

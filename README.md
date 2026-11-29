@@ -12,16 +12,22 @@ Pizarra colaborativa con salas en tiempo real. Los trazos se conservan en memori
 ```sh
 cd pizzarra-vitual
 npm install
+npm --prefix client install
+npm run build
 npm start
 ```
 
 Abre <http://localhost:3000> en hasta tres navegadores e ingresa el mismo ID de sala para compartir la pizarra. Para ejecutar las pruebas: `npm test`.
 
+Para desarrollar la interfaz React con recarga en caliente, deja `npm start` ejecutándose en una terminal y ejecuta `npm run dev` desde `pizzarra-vitual/client`. Abre <http://localhost:5173>; Vite envía las conexiones de Socket.IO, PeerJS, la configuración RTC y los módulos existentes al servidor de Express.
+
 ## Organización
 
 El proyecto se ejecuta desde `pizzarra-vitual/`, con una separación pequeña por responsabilidad:
 
-- `pizzarra-vitual/public/`: interfaz, canvas y clientes Socket.io/WebRTC (PeerJS).
+- `pizzarra-vitual/client/`: interfaz React/Vite. El build se genera directamente en `public/`.
+- `pizzarra-vitual/public/js/`: módulos existentes de canvas, Socket.IO y WebRTC; se conservan y React reutiliza sus IDs de DOM.
+- `pizzarra-vitual/public/`: frontend compilado y módulos existentes servidos por Express. El build no vacía esta carpeta.
 - `pizzarra-vitual/server.js`: servidor Express, Socket.io, PeerJS (`/peerjs`) y configuración ICE (`/rtc-config`).
 - `pizzarra-vitual/src/sockets/`: eventos de pizarra y señalización WebRTC.
 - `pizzarra-vitual/src/services/`: historial en memoria por sala.
@@ -34,7 +40,7 @@ El cliente se conecta a `/pizarra`, se une con `unirseSala` y recibe su historia
 
 Las coordenadas `x` e `y` se expresan como proporciones entre `0` y `1`, según `CONTRATO.md`, para conservar la posición del dibujo en distintos tamaños de canvas. El color debe ser `#rrggbb` y el grosor un número entre `1` y `20`.
 
-El cliente espera que Socket.IO sirva `/socket.io/socket.io.js` en la misma dirección de la aplicación y exponga el namespace `/pizarra` con los eventos de `CONTRATO.md`. `public/js/socket.js` solo adapta esos eventos a la interfaz; no define el servidor ni un protocolo alternativo. El estado de conexión se muestra en pantalla; el canvas solo permite dibujar después de recibir el historial de la sala, y las solicitudes de limpieza realizadas durante una interrupción se envían tras recuperar la conexión y unirse a la sala.
+El módulo existente `public/js/socket.js` adapta los eventos del namespace `/pizarra` a la interfaz; no define el servidor ni un protocolo alternativo. La entrada React proporciona el cliente Socket.IO y PeerJS instalados en `client/`, y Vite reenvía las conexiones al servidor en desarrollo. El estado de conexión se muestra en pantalla; el canvas solo permite dibujar después de recibir el historial de la sala, y las solicitudes de limpieza realizadas durante una interrupción se envían tras recuperar la conexión y unirse a la sala.
 
 ## Videollamada
 
