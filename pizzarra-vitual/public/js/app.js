@@ -15,6 +15,7 @@ const errorSala = document.getElementById("error-sala");
 const nombreSala = document.getElementById("nombre-sala");
 const errorVideo = document.getElementById("estado-video");
 const botonVideo = document.getElementById("btn-activar-video");
+const botonSoloVer = document.getElementById("btn-solo-ver");
 const botonCamara = document.getElementById("btn-toggle-camara");
 const botonMicrofono = document.getElementById("btn-toggle-microfono");
 const botonDetenerVideo = document.getElementById("btn-detener-video");
@@ -27,6 +28,7 @@ const estadosConexion = [
   document.getElementById("estado-conexion-barra"),
 ];
 let salaPreparada = false;
+let soloViendo = false;
 let videollamada;
 const elementosRemotos = new Map();
 
@@ -46,12 +48,14 @@ function actualizarEstadoConexion(estado, detalle) {
 }
 
 function reiniciarInterfazVideo() {
+  soloViendo = false;
   videoLocal.srcObject = null;
   videoLocalContenedor.hidden = true;
   botonCamara.hidden = true;
   botonMicrofono.hidden = true;
   botonDetenerVideo.hidden = true;
   botonVideo.hidden = false;
+  botonSoloVer.hidden = false;
   elementosRemotos.forEach((elemento) => elemento.figura.remove());
   elementosRemotos.clear();
   errorVideo.textContent = "Videollamada desactivada.";
@@ -85,10 +89,12 @@ const conexion = crearConexionPizarra({
 
 videollamada = crearVideollamada(conexion.socket, {
   alStreamLocal(stream) {
+    soloViendo = false;
     videoLocal.srcObject = stream;
     videoLocal.play?.().catch(() => {});
     videoLocalContenedor.hidden = false;
     botonVideo.hidden = true;
+    botonSoloVer.hidden = true;
     const tieneCamara = stream.getVideoTracks().length > 0;
     const tieneMicrofono = stream.getAudioTracks().length > 0;
     botonCamara.hidden = !tieneCamara;
@@ -152,7 +158,12 @@ videollamada = crearVideollamada(conexion.socket, {
   },
   alError(mensaje) {
     errorVideo.textContent = `Videollamada: ${mensaje}`;
-    botonVideo.hidden = false;
+    botonDetenerVideo.hidden = true;
+    if (soloViendo) {
+      botonSoloVer.hidden = false;
+    } else {
+      botonVideo.hidden = false;
+    }
   },
 });
 
@@ -166,6 +177,30 @@ botonVideo.addEventListener("click", async () => {
   const iniciado = await videollamada.iniciar();
   botonVideo.disabled = false;
   if (!iniciado) botonVideo.hidden = false;
+});
+
+botonSoloVer.addEventListener("click", async () => {
+  if (!salaPreparada) {
+    errorVideo.textContent = "Espera a que la sala termine de sincronizarse.";
+    return;
+  }
+  botonSoloVer.disabled = true;
+  botonVideo.disabled = true;
+  soloViendo = true;
+  errorVideo.textContent = "Conectando para recibir video...";
+  const iniciado = await videollamada.unirseSoloParaVer();
+  botonSoloVer.disabled = false;
+  botonVideo.disabled = false;
+  if (!iniciado) {
+    soloViendo = false;
+    botonSoloVer.hidden = false;
+    return;
+  }
+
+  botonVideo.hidden = true;
+  botonSoloVer.hidden = true;
+  botonDetenerVideo.hidden = false;
+  errorVideo.textContent = "Modo espectador activo. Esperando video...";
 });
 
 botonCamara.addEventListener("click", () => {

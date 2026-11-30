@@ -44,7 +44,22 @@ El módulo existente `public/js/socket.js` adapta los eventos del namespace `/pi
 
 ## Videollamada
 
-La videollamada usa la librería **PeerJS** para establecer conexiones peer-to-peer en malla y admite hasta tres participantes por sala (dos conexiones P2P por navegador). Al entrar, cada persona puede activar cámara y micrófono (o uno solo de ellos si falta el otro dispositivo), silenciar el micrófono, apagar la cámara o detener la videollamada. El servidor Express monta el servicio PeerJS en `/peerjs` y expone la configuración ICE en `GET /rtc-config`, mientras que el audio y el video se transmiten directamente entre los navegadores. Cada cliente solo negocia con participantes de su misma sala.
+La videollamada usa **PeerJS** para conectar a los participantes directamente entre navegadores y admite hasta tres personas por sala (hasta dos conexiones P2P por navegador). El servidor Express proporciona la señalización de PeerJS en `/peerjs` y la configuración ICE en `GET /rtc-config`. El video y el audio se envían directamente entre los navegadores; cada participante solo se conecta con personas de la misma sala.
+
+### Formas de participar
+
+- **Transmitir cámara y micrófono:** pulsa `Activar cámara y micrófono` y permite el acceso cuando el navegador lo solicite. Si no está disponible uno de los dispositivos, la aplicación intenta iniciar solo con el otro. Mientras transmites, puedes apagar o volver a activar la cámara y silenciar o reactivar el micrófono.
+- **Unirse solo para ver:** pulsa `Unirse solo para ver`. No solicita acceso a la cámara ni al micrófono; prepara la conexión para recibir video de quienes estén transmitiendo. El espectador no envía video ni audio propio.
+- **Detener la videollamada:** pulsa `Detener videollamada` para cerrar las conexiones y detener los medios locales. Si estás en modo espectador y después quieres transmitir, detén la llamada y selecciona `Activar cámara y micrófono`.
+
+### Probar con dos participantes
+
+1. Abre la aplicación en dos ventanas o dispositivos usando la misma dirección del servidor.
+2. En ambos, entra al mismo ID de sala.
+3. En una ventana, pulsa `Activar cámara y micrófono` y concede los permisos.
+4. En la otra, pulsa `Unirse solo para ver`. El video del participante que transmite debe aparecer en el panel de participantes sin que el espectador active su cámara.
+
+El contador de participantes indica quién está conectado a la sala de la pizarra; por sí solo no confirma que alguien haya iniciado la videollamada. El espectador debe pulsar `Unirse solo para ver` para incorporarse a la conexión de video. Todas las ventanas deben usar el mismo servidor y la misma sala.
 
 Define `RTC_ICE_SERVERS` como un arreglo JSON en el entorno del servidor para configurar STUN/TURN (Coturn). Ejemplo de desarrollo:
 
@@ -53,4 +68,4 @@ $env:RTC_ICE_SERVERS='[{"urls":"stun:TU_SERVIDOR:3478"},{"urls":"turn:TU_SERVIDO
 npm start
 ```
 
-Coturn es un servicio separado para Linux, no una dependencia npm. `pizzarra-vitual/turnserver.conf.example` incluye la plantilla lista para `/etc/turnserver.conf` junto con los pasos de instalación (`sudo apt install -y coturn`, habilitar `/etc/default/coturn`, abrir `3478/tcp`, `3478/udp`, `5349/tcp`, `49152:65535/udp` en `ufw` y ejecutar `sudo systemctl enable --now coturn`). Reemplaza todos los valores de ejemplo y no uses credenciales de prueba en producción. La cámara requiere HTTPS fuera de `localhost`; TURN es necesario cuando las conexiones directas no pueden atravesar NAT o firewalls.
+Coturn es un servicio separado para Linux, no una dependencia npm. `pizzarra-vitual/turnserver.conf.example` incluye la plantilla lista para `/etc/turnserver.conf` junto con los pasos de instalación (`sudo apt install -y coturn`, habilitar `/etc/default/coturn`, abrir `3478/tcp`, `3478/udp`, `5349/tcp`, `49152:65535/udp` en `ufw` y ejecutar `sudo systemctl enable --now coturn`). Reemplaza todos los valores de ejemplo y no uses credenciales de prueba en producción. La cámara requiere HTTPS fuera de `localhost`; TURN puede ser necesario cuando las conexiones directas no atraviesan NAT o firewalls.

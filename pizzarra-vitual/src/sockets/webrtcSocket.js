@@ -32,12 +32,13 @@ function esCandidatoValido(candidate) {
 
 export function registrarWebRTC(nsp) {
   nsp.on("connection", (socket) => {
-    socket.on("webrtc-ready", () => {
+    socket.on("webrtc-ready", (opciones = {}) => {
       const sala = socket.data.sala;
       if (!sala) return;
 
       socket.data.webrtcReady = true;
-      socket.to(sala).emit("peer-ready", socket.id);
+      socket.data.webrtcSoloRecibir = opciones?.soloRecibir === true;
+      socket.to(sala).emit("peer-ready", socket.id, socket.data.webrtcSoloRecibir);
     });
 
     socket.on("obtener-pares", (responder) => {
@@ -48,7 +49,17 @@ export function registrarWebRTC(nsp) {
       const pares = [...participantes].filter((id) => (
         id !== socket.id && nsp.sockets.get(id)?.data.webrtcReady
       ));
-      responder(pares);
+      const espectadores = pares.filter((id) => nsp.sockets.get(id)?.data.webrtcSoloRecibir);
+      responder(pares, espectadores);
+    });
+
+    socket.on("webrtc-stop", () => {
+      const sala = socket.data.sala;
+      if (!sala || !socket.data.webrtcReady) return;
+
+      socket.data.webrtcReady = false;
+      socket.data.webrtcSoloRecibir = false;
+      socket.to(sala).emit("peer-disconnected", socket.id);
     });
 
     function reenviar(evento, payload, esValido) {

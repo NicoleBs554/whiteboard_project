@@ -56,6 +56,8 @@ export function crearVideollamada(socket, callbacks, entorno = globalThis) {
   let peerAbierto = false;
   let salaLista = false;
   let preparacion = null;
+  let modoSoloRecibir = false;
+  let anunciado = false;
 
   function reportarError(error) {
     callbacks.alError(error instanceof Error ? error.message : String(error));
@@ -108,9 +110,9 @@ export function crearVideollamada(socket, callbacks, entorno = globalThis) {
     });
   }
 
-  function conectarPeer(idPeer) {
+  function conectarPeer(idPeer, soloRecibir = false) {
     if (!peer || !peerAbierto || !streamLocal || !salaLista || llamadas.has(idPeer)) return;
-    if (socket.id && socket.id.localeCompare(idPeer) >= 0) return;
+    if (!soloRecibir && socket.id && socket.id.localeCompare(idPeer) >= 0) return;
 
     const llamada = peer.call(idPeer, streamLocal);
     if (llamada) {
@@ -119,25 +121,27 @@ export function crearVideollamada(socket, callbacks, entorno = globalThis) {
   }
 
   function anunciarListo() {
-    if (!streamLocal || !salaLista || !socket.connected || !peer || !peerAbierto) return;
+    if (!salaLista || !socket.connected || !peer || !peerAbierto) return;
 
-    socket.emit("webrtc-ready");
-    socket.emit("obtener-pares", (pares) => {
+    socket.emit("webrtc-ready", { soloRecibir: modoSoloRecibir });
+    anunciado = true;
+    socket.emit("obtener-pares", (pares, espectadores = []) => {
       if (!Array.isArray(pares)) {
         reportarError("El servidor devolvió una lista de participantes inválida.");
         return;
       }
+      const idsEspectadores = new Set(Array.isArray(espectadores) ? espectadores : []);
       pares.forEach((idPeer) => {
         if (typeof idPeer === "string") {
-          conectarPeer(idPeer);
+          conectarPeer(idPeer, idsEspectadores.has(idPeer));
         }
       });
     });
   }
 
-  socket.on("peer-ready", (idPeer) => {
+  socket.on("peer-ready", (idPeer, soloRecibir = false) => {
     if (typeof idPeer === "string") {
-      conectarPeer(idPeer);
+      conectarPeer(idPeer, soloRecibir);
     }
   });
 
@@ -147,6 +151,7 @@ export function crearVideollamada(socket, callbacks, entorno = globalThis) {
 
   socket.on("disconnect", () => {
     cerrarLlamadas();
+    anunciado = false;
   });
 
   async function cargarConfiguracion() {
@@ -161,67 +166,97 @@ export function crearVideollamada(socket, callbacks, entorno = globalThis) {
     return configuracion.iceServers;
   }
 
-  async function iniciar() {
-    if (streamLocal) return true;
+  async function cargarIceServers() {
+    await cargarPeerJS(entorno);
+    const configurados = await cargarConfiguracion();
+    return configurados.length > 0 ? configurados : STUN_POR_DEFECTO;
+  }
+
+  function crearPeer(iceServers) {
+    if (peer) return;
+
+    const loc = entorno.location ?? { hostname: "localhost", port: "3000", protocol: "http:" };
+    const puerto = loc.port ? Number(loc.port) : (loc.protocol === "https:" ? 443 : 80);
+    const PeerCtor = entorno.Peer;
+    if (typeof PeerCtor !== "function") {
+      throw new Error("No se encontró PeerJS en este entorno.");
+    }
+
+    peerAbierto = false;
+    peer = new PeerCtor(socket.id, {
+      host: loc.hostname || "localhost",
+      port: puerto,
+      path: "/peerjs",
+      secure: loc.protocol === "https:",
+      config: { iceServers },
+    });
+
+    peer.on("open", () => {
+      peerAbierto = true;
+      anunciarListo();
+    });
+
+    peer.on("call", (llamada) => {
+      llamada.answer(streamLocal ?? undefined);
+      registrarLlamada(llamada.peer, llamada);
+    });
+
+    peer.on("error", (error) => {
+      reportarError(error);
+    });
+  }
+
+  async function preparar(soloRecibir) {
+    if (soloRecibir ? (peer && peerAbierto) : streamLocal) return true;
     if (preparacion) return preparacion;
 
+    modoSoloRecibir = soloRecibir;
     preparacion = (async () => {
-      const mediaDevices = entorno.navigator?.mediaDevices;
-      if (!mediaDevices?.getUserMedia) {
-        throw new Error("El navegador no permite acceso a cámara y micrófono.");
-      }
-
       let stream;
-      let iceServers;
       try {
-        stream = await solicitarMediosDisponibles(mediaDevices);
-        await cargarPeerJS(entorno);
-        const configurados = await cargarConfiguracion();
-        iceServers = configurados.length > 0 ? configurados : STUN_POR_DEFECTO;
+        if (!soloRecibir) {
+          const mediaDevices = entorno.navigator?.mediaDevices;
+          if (!mediaDevices?.getUserMedia) {
+            throw new Error("El navegador no permite acceso a cámara y micrófono.");
+          }
+
+          stream = await solicitarMediosDisponibles(mediaDevices);
+        }
+
+        const iceServers = await cargarIceServers();
+        if (stream) {
+          streamLocal = stream;
+          callbacks.alStreamLocal(streamLocal);
+        }
+
+        crearPeer(iceServers);
+        return true;
       } catch (error) {
-        stream?.getTracks().forEach((track) => track.stop());
+        if (stream) {
+          stream.getTracks().forEach((track) => track.stop());
+          if (streamLocal === stream) streamLocal = null;
+        }
         throw error;
       }
-
-      streamLocal = stream;
-      callbacks.alStreamLocal(streamLocal);
-
-      const loc = entorno.location ?? { hostname: "localhost", port: "3000", protocol: "http:" };
-      const puerto = loc.port ? Number(loc.port) : (loc.protocol === "https:" ? 443 : 80);
-      const PeerCtor = entorno.Peer;
-      peerAbierto = false;
-      peer = new PeerCtor(socket.id, {
-        host: loc.hostname || "localhost",
-        port: puerto,
-        path: "/peerjs",
-        secure: loc.protocol === "https:",
-        config: { iceServers },
-      });
-
-      peer.on("open", () => {
-        peerAbierto = true;
-        anunciarListo();
-      });
-
-      peer.on("call", (llamada) => {
-        llamada.answer(streamLocal);
-        registrarLlamada(llamada.peer, llamada);
-      });
-
-      peer.on("error", (error) => {
-        reportarError(error);
-      });
-
-      return true;
     })();
 
     try {
       return await preparacion;
     } catch (error) {
-      preparacion = null;
+      modoSoloRecibir = false;
       reportarError(error);
       return false;
+    } finally {
+      preparacion = null;
     }
+  }
+
+  function iniciar() {
+    return preparar(false);
+  }
+
+  function unirseSoloParaVer() {
+    return preparar(true);
   }
 
   function alternarCamara(activo) {
@@ -242,6 +277,10 @@ export function crearVideollamada(socket, callbacks, entorno = globalThis) {
   }
 
   function detener(abandonarSala = false) {
+    if (anunciado && socket.connected) {
+      socket.emit("webrtc-stop");
+    }
+    anunciado = false;
     cerrarLlamadas();
     if (streamLocal) {
       streamLocal.getTracks().forEach((t) => t.stop());
@@ -253,6 +292,7 @@ export function crearVideollamada(socket, callbacks, entorno = globalThis) {
     }
     peerAbierto = false;
     preparacion = null;
+    modoSoloRecibir = false;
     if (abandonarSala) {
       salaLista = false;
     }
@@ -262,6 +302,7 @@ export function crearVideollamada(socket, callbacks, entorno = globalThis) {
 
   return {
     iniciar,
+    unirseSoloParaVer,
     entrarSala,
     detener,
     alternarCamara,

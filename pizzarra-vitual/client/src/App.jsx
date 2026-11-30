@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   Eraser,
+  Eye,
   Mic,
   PhoneOff,
   PenTool,
@@ -133,6 +134,10 @@ export default function App() {
               <button id="btn-activar-video" type="button">
                 <Video size={17} aria-hidden="true" />
                 <span>Activar cámara y micrófono</span>
+              </button>
+              <button id="btn-solo-ver" type="button">
+                <Eye size={17} aria-hidden="true" />
+                <span>Unirse solo para ver</span>
               </button>
               <button id="btn-toggle-camara" type="button" hidden>Cámara: ON</button>
               <button id="btn-toggle-microfono" type="button" hidden>
