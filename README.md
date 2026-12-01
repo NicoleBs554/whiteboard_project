@@ -13,11 +13,10 @@ Pizarra colaborativa con salas en tiempo real. Los trazos se conservan en memori
 cd pizzarra-vitual
 npm install
 npm --prefix client install
-npm run build
 npm start
 ```
 
-Abre <http://localhost:3000> en hasta tres navegadores e ingresa el mismo ID de sala para compartir la pizarra. Para ejecutar las pruebas: `npm test`.
+`npm start` compila automáticamente la interfaz antes de iniciar el servidor. Abre <http://localhost:3000> en hasta tres navegadores e ingresa el mismo ID de sala para compartir la pizarra. Para ejecutar las pruebas: `npm test`.
 
 Para desarrollar la interfaz React con recarga en caliente, deja `npm start` ejecutándose en una terminal y ejecuta `npm run dev` desde `pizzarra-vitual/client`. Abre <http://localhost:5173>; Vite envía las conexiones de Socket.IO, PeerJS, la configuración RTC y los módulos existentes al servidor de Express.
 
